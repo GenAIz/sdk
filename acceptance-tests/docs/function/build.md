@@ -4,6 +4,7 @@
 genaiz sf build --context|-c=PATH --file|-f=FILE \
   --repository=LOCAL --version|-v=VERSION \
   --build-arg=MY_ARG=value --build-arg=MY_ARG_2=value2 \
+  --secret=id:myId[,src|env=PATH|ENV_VAR] \
   --platform=PLATFORM \
   --label --legacy-builder --no-cache --prune
  ```
@@ -62,6 +63,18 @@ Build arguments to add to the `docker buildx` command. These can be expanded fro
 
 > [!IMPORTANT]
 > Currently, build-arg as an option is only taken by the build command. If you want the argument to stick on [run](run.md), [start](start.md) or [test](test.md), you need to use a key under Genaiz.yaml or the environment variable `SF_BUILD_BUILDARGS` with a space-delimited list of values.
+
+### secret
+
+Secret makes a path or an environment variable available to a build with the guarantee that the file or environment variable will not be written to any Docker image layer. It uses a feature from Buildkit, and can not be used with the legacy build endpoint of `dockerd`
+
+* if a secret is not formatted with `id=STRING[,src|env=STRING]`, the command will return an error: `Error: value [...] for option [function.build.secret] is invalid`
+* if `env=VAR` is used with a variable that is not available from the environment, the command will return an error: `Error: variable [...] is not set`
+* if `src=PATH` is used with a path that does not exist, or is unreadable, the command will return an error: `Error: path [...] is not readable`
+* if [legacy-builder](#legacy-builder) is invoked with secret definitions, the command will fail with an error: `Error: legacy builds do not support secret definitions`
+
+> [!IMPORTANT]
+> Currently, secret as an option is only taken by the build command. If you want the secret to stick on [run](run.md), [start](start.md) or [test](test.md), you need to use a key under Genaiz.yaml or the environment variable `SF_BUILD_SECRETS` with a space-delimited list of values if necessary.
 
 ### platform
 

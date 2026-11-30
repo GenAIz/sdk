@@ -47,6 +47,97 @@ func TestBuildParams_makeBuildArgsMap(t *testing.T) {
 	assert.Nil(t, actual["RESET"])
 }
 
+func TestBuildParams_ValidateSecrets(t *testing.T) {
+	var expectedEnvVar = "TEST_ENV_VALID"
+	var testPath = t.TempDir()
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=A": "src=" + testPath,
+			"id=B": "env=" + expectedEnvVar,
+		},
+	}
+
+	t.Setenv(expectedEnvVar, "set")
+	assert.NoError(t, testParams.ValidateSecrets())
+}
+
+func TestBuildParams_ValidateSecrets_DefAbsent(t *testing.T) {
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=A": "",
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.BuildSecretInvalid())
+}
+
+func TestBuildParams_ValidateSecrets_DefIllegal(t *testing.T) {
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=A": "not=Disciplined",
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.BuildSecretInvalid())
+}
+
+func TestBuildParams_ValidateSecrets_DefInvalid(t *testing.T) {
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=A": "notDisciplined",
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.BuildSecretInvalid())
+}
+
+func TestBuildParams_ValidateSecrets_Empty(t *testing.T) {
+	var testParams = &BuildParams{}
+
+	assert.NoError(t, testParams.ValidateSecrets())
+}
+
+func TestBuildParams_ValidateSecrets_EnvInvalid(t *testing.T) {
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=A": "env=NOT_ENV_VALID",
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.buildSecretEnvMissing)
+}
+
+func TestBuildParams_ValidateSecrets_IdAbsent(t *testing.T) {
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"kd=": "notValid",
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.BuildSecretInvalid())
+}
+
+func TestBuildParams_ValidateSecrets_IdTooShort(t *testing.T) {
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=": "notValid",
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.BuildSecretInvalid())
+}
+
+func TestBuildParams_ValidateSecrets_UnreadablePath(t *testing.T) {
+	var testPath = filepath.Join(t.TempDir(), "notExisting")
+	var testParams = &BuildParams{
+		Secrets: map[string]string{
+			"id=A": "src=" + testPath,
+		},
+	}
+
+	assert.ErrorIs(t, testParams.ValidateSecrets(), Errors.buildSecretPathUnreadable)
+}
+
 func TestBuildTasks_InspectTaskFactory(t *testing.T) {
 	var testTask = BuildTasks.InspectTaskFactory()
 
