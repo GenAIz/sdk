@@ -457,6 +457,14 @@ func Test_OptionsDockerReplace(t *testing.T) {
 	assert.False(t, cast.ToBool(testOption.DefaultValue))
 }
 
+func Test_OptionsDockerSecrets(t *testing.T) {
+	var testOption = Options.Docker.Secret().BuildListOption()
+
+	assert.NotEmpty(t, testOption.Key)
+	assert.NotEmpty(t, testOption.Param)
+	assert.NotEmpty(t, testOption.Usage)
+}
+
 func Test_OptionsDockerTag(t *testing.T) {
 	var testOption = Options.Docker.Repository().BuildStringOption()
 

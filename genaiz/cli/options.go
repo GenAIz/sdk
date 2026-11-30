@@ -317,6 +317,12 @@ var (
 					WithUsage("repository of the smart function image locally, defaults to the work dir name").
 					WithValidator(config.Validation.Repository)
 			},
+			Secret: func() OptionBuilder {
+				return NewOptionBuilder().
+					WithKeys(&schema.Genaiz.Function.Build.Secrets).
+					WithParam("secret").
+					WithUsage("specifies secret sources or environment variables to use on the docker build")
+			},
 			Version: func() OptionBuilder {
 				return NewOptionBuilder().
 					WithKeys(&schema.Genaiz.Function.Build.Version).
@@ -966,6 +972,7 @@ type dockerOptions struct {
 	Prune           func() OptionBuilder
 	Replace         func() OptionBuilder
 	Repository      func() OptionBuilder
+	Secret          func() OptionBuilder
 	Version         func() OptionBuilder
 }
 

@@ -1,6 +1,7 @@
 package adapt
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/moby/moby/client"
@@ -19,6 +20,7 @@ type BuildArguments struct {
 	Label            bool
 	NoCache          bool
 	Platform         string
+	Secrets          map[string]string
 }
 
 func (a BuildArguments) CliArguments() []string {
@@ -34,6 +36,14 @@ func (a BuildArguments) CliArguments() []string {
 
 	if a.Platform != "" {
 		args = append(args, "--platform", a.Platform)
+	}
+
+	for k, v := range a.GetSecrets() {
+		if v == "" {
+			args = append(args, "--secret", k)
+		} else {
+			args = append(args, "--secret", fmt.Sprintf("%s,%s", k, v))
+		}
 	}
 
 	if a.Label {
@@ -106,6 +116,15 @@ func (a BuildArguments) GetPlatforms() []ocispec.Platform {
 // GetReference construct a reference Docker image string of the form "repository:version"
 func (a BuildArguments) GetReference() string {
 	return stringz.SingleTagLabel(a.DockerRepository, ":", a.GetVersion())
+}
+
+// GetSecrets returns an empty map if none as been specified
+func (a BuildArguments) GetSecrets() map[string]string {
+	if a.Secrets == nil {
+		return map[string]string{}
+	}
+
+	return a.Secrets
 }
 
 // GetVersion will return the DockerVersion is it is set, otherwise it returns "latest"

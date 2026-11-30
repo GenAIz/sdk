@@ -12,6 +12,10 @@ type dockerErrors struct {
 	task.EagerErrors
 	buildImageNotFound            task.Error
 	buildImageRebuildRequired     task.Error
+	buildSecretEnvMissing         task.Error
+	buildSecretInvalid            task.Error
+	buildSecretPathUnreadable     task.Error
+	buildSecretUnknown            task.Error
 	containerNameRequired         task.Error
 	containerNotFound             task.Error
 	listImageNotFound             task.Error
@@ -33,6 +37,30 @@ func (e *dockerErrors) BuildImageNotFound() error {
 func (e *dockerErrors) BuildImageRebuildRequired() error {
 	return e.SetOrReturn(&e.buildImageRebuildRequired,
 		task.MakeErrorProvider("latest needs to be rebuilt"))
+}
+
+func (e *dockerErrors) BuildSecretEnvMissing(variable string) error {
+	var parent = e.SetOrReturn(&e.buildSecretEnvMissing,
+		task.MakeErrorProvider("build secret env Variable is not set"))
+
+	return task.NewFormattedError(parent, "variable [%s] is not set", variable)
+}
+
+func (e *dockerErrors) BuildSecretInvalid() error {
+	return e.SetOrReturn(&e.buildSecretInvalid,
+		task.MakeErrorProvider("build secret is not valid: id=anId[,src|env=string]"))
+}
+
+func (e *dockerErrors) BuildSecretPathUnreadable(path string) error {
+	var parent = e.SetOrReturn(&e.buildSecretPathUnreadable,
+		task.MakeErrorProvider("build secret src path is not readable"))
+
+	return task.NewFormattedError(parent, "path [%s] is not readable", path)
+}
+
+func (e *dockerErrors) BuildSecretUnknown() error {
+	return e.SetOrReturn(&e.buildSecretUnknown,
+		task.MakeErrorProvider("build secret source src or env not known"))
 }
 
 func (e *dockerErrors) ContainerNameRequired() error {

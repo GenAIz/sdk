@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"genaiz.com/genaiz-lib/lang/filez"
+	"genaiz.com/genaiz-lib/mock"
 	"genaiz.com/genaiz/cli"
 	"genaiz.com/genaiz/config"
 	"genaiz.com/genaiz/task"
@@ -91,6 +92,44 @@ func TestBuildExecutor_Pretend(t *testing.T) {
 	}
 }
 
+func TestBuildExecutor_Pretend_LegacySecrets(t *testing.T) {
+	var testDir = t.TempDir()
+	var testViper = viper.New()
+	var testLedger = config.NewBuilder().
+		WithLogger(getTestLogger()).
+		WithViper(testViper).
+		Build()
+	var calledBuild = false
+	var testExecutor = &BuildExecutor{
+		BaseExecutor: BaseExecutor{
+			Ledger: testLedger,
+			Cli:    NewSfCli(nil, nil, nil),
+		},
+		BuildOptions: NewBuildOptions(),
+
+		buildTaskFactory: newBuildTaskPretendStub(&calledBuild),
+	}
+
+	if tmpFile, err := os.Create(filepath.Join(testDir, "GDockerfile")); err == nil {
+		var patch = mock.Patches{T: t}.OsExit(func(int) {})
+		var fileName = tmpFile.Name()
+
+		defer patch.Unpatch()
+		defer filez.CloseSilently(tmpFile)
+		testViper.Set(testExecutor.Cli.optionDockerRepo.Key, "namespace/repo")
+		testViper.Set(testExecutor.Cli.optionDockerFile.Key, fileName)
+		testViper.Set(testExecutor.Cli.optionDockerContext.Key, filepath.Dir(fileName))
+		testViper.Set(testExecutor.BuildOptions.optionSecrets.Key, "id=SomeId,src=../")
+		testViper.Set(testExecutor.BuildOptions.optionLegacy.Key, true)
+		testExecutor.Pretend()
+		assert.False(t, calledBuild)
+		assert.True(t, patch.Called)
+		assert.EqualValues(t, 1, patch.CalledWith)
+	} else {
+		assert.NoError(t, err)
+	}
+}
+
 func TestBuildExecutor_Proceed(t *testing.T) {
 	var testDir = t.TempDir()
 	var testViper = viper.New()
@@ -119,6 +158,45 @@ func TestBuildExecutor_Proceed(t *testing.T) {
 		testLedger.InitLogging()
 		testExecutor.Proceed()
 		assert.True(t, calledBuild)
+	} else {
+		assert.NoError(t, err)
+	}
+}
+
+func TestBuildExecutor_Proceed_LegacySecrets(t *testing.T) {
+	var testDir = t.TempDir()
+	var testViper = viper.New()
+	var testLedger = config.NewBuilder().
+		WithLogger(getTestLogger()).
+		WithViper(testViper).
+		Build()
+	var calledBuild = false
+	var testExecutor = &BuildExecutor{
+		BaseExecutor: BaseExecutor{
+			Ledger: testLedger,
+			Cli:    NewSfCli(nil, nil, nil),
+		},
+		BuildOptions: NewBuildOptions(),
+
+		buildTaskFactory: newBuildTaskCompleteStub(&calledBuild),
+	}
+
+	if tmpFile, err := os.Create(filepath.Join(testDir, "GDockerfile")); err == nil {
+		var patch = mock.Patches{T: t}.OsExit(func(int) {})
+		var fileName = tmpFile.Name()
+
+		defer patch.Unpatch()
+		defer filez.CloseSilently(tmpFile)
+		testViper.Set(testExecutor.Cli.optionDockerRepo.Key, "namespace/repo")
+		testViper.Set(testExecutor.Cli.optionDockerFile.Key, fileName)
+		testViper.Set(testExecutor.Cli.optionDockerContext.Key, filepath.Dir(fileName))
+		testViper.Set(testExecutor.BuildOptions.optionSecrets.Key, []string{"id=SomeId", "src=../", "id=another", "id=lastCase,"})
+		testViper.Set(testExecutor.BuildOptions.optionLegacy.Key, true)
+		testLedger.InitLogging()
+		testExecutor.Proceed()
+		assert.False(t, calledBuild)
+		assert.True(t, patch.Called)
+		assert.EqualValues(t, 1, patch.CalledWith)
 	} else {
 		assert.NoError(t, err)
 	}

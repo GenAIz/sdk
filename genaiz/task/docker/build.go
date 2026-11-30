@@ -60,6 +60,16 @@ type BuildParams struct {
 	Prune bool
 }
 
+func (p BuildParams) ValidateSecrets() error {
+	for id, def := range p.GetSecrets() {
+		if err := validateSecretDefinition(id, def); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (p BuildParams) makeBuildArgsMap() map[string]*string {
 	var result = map[string]*string{}
 
@@ -93,40 +103,43 @@ func handleBuildContext(params *BuildParams, state *task.State) error {
 	if result, err = dockerClient.ImageList(params.Context, listOptions); err == nil {
 		if len(result.Items) == 0 {
 			state.Logger.Debugf("Could not find an image for reference [%s]", reference)
-			err = Errors.ListImageNotFound(reference)
+			return Errors.ListImageNotFound(reference)
 		} else if version == "latest" {
 			state.Logger.Debugf("Version latest requires a fresh build")
 			state.Output = result.Items[0].ID
-			err = Errors.BuildImageRebuildRequired()
-		} else {
-			state.Logger.Warningf("Found image with reference [%s]", reference)
-			state.Output = result.Items[0].ID
-			return nil
+			return Errors.BuildImageRebuildRequired()
 		}
+
+		state.Logger.Warningf("Found image with reference [%s]", reference)
+		state.Output = result.Items[0].ID
+		return nil
 	}
 
 	return err
 }
 
 func handleBuildForkCreate(dockerPath string, params *BuildParams, state *task.State) error {
-	var args = params.CliArguments()
-	var cmd = exec.CommandContext(params.Context, dockerPath, args...)
-	var fork = forkFactory.Get(cmd)
 	var err error
 
-	if state.Logger.IsLevelEnabled(logrus.DebugLevel) {
-		fork.WithPipeErr(stateError(state))
-	} else {
-		fork.WithStdErr(params.ErrorStream()).
-			WithStdOut(params.OutputStream())
-	}
+	if err = params.ValidateSecrets(); err == nil {
+		var args = params.CliArguments()
+		var cmd = exec.CommandContext(params.Context, dockerPath, args...)
+		var fork = forkFactory.Get(cmd)
 
-	state.Logger.Debugf("Building a docker image with cmd [%s]", cmd.String())
+		if state.Logger.IsLevelEnabled(logrus.DebugLevel) {
+			fork.WithPipeErr(stateError(state))
+		} else {
+			fork.WithStdErr(params.ErrorStream()).
+				WithStdOut(params.OutputStream())
+		}
 
-	if err = fork.Run(params.Context); err == nil {
-		if err = fork.GetWaitError(); err == nil {
-			state.Output = ""
-			return nil
+		state.Logger.Debugf("Building a docker image with cmd [%s]", cmd.String())
+
+		if err = fork.Run(params.Context); err == nil {
+			if err = fork.GetWaitError(); err == nil {
+				state.Output = ""
+				return nil
+			}
 		}
 	}
 
@@ -549,4 +562,30 @@ func stateError(state *task.State) func(string) {
 			}
 		}
 	}
+}
+
+func validateSecretDefinition(id, def string) error {
+	if strings.HasPrefix(id, "id=") && len(id) > 3 {
+		if def != "" {
+			var defParts = strings.Split(def, "=")
+
+			if len(defParts) == 2 {
+				if defParts[0] == "src" {
+					if err := filez.IsReadable(defParts[1]); err != nil {
+						return Errors.BuildSecretPathUnreadable(defParts[1])
+					}
+
+					return nil
+				} else if defParts[0] == "env" {
+					if _, ok := os.LookupEnv(defParts[1]); !ok {
+						return Errors.BuildSecretEnvMissing(defParts[1])
+					}
+
+					return nil
+				}
+			}
+		}
+	}
+
+	return Errors.BuildSecretInvalid()
 }

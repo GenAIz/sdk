@@ -146,6 +146,7 @@ type Document struct {
 			Platform      Keys
 			Prune         Keys
 			Repository    Keys
+			Secrets       Keys
 			Version       Keys
 		}
 		Create struct {
@@ -683,6 +684,7 @@ func init() {
 	Genaiz.Function.Build.Platform = newKeys("Function.Build.Platform", "SF_BUILD_PLATFORM", "Sf.Build.Platform")
 	Genaiz.Function.Build.Prune = newKeys("Function.Build.Prune", "SF_BUILD_PRUNE", "Sf.Build.Prune")
 	Genaiz.Function.Build.Repository = newKeys("Function.Build.Repository", "SF_BUILD_REPOSITORY", "Sf.Build.Tag", "Function.Build.Tag", "Sf.Build.Repository")
+	Genaiz.Function.Build.Secrets = newKeys("Function.Build.Secrets", "SF_BUILD_SECRETS", "Sf.Build.Secrets")
 	Genaiz.Function.Build.Version = newKeys("Function.Build.Version", "SF_BUILD_VERSION", "Sf.Build.Version")
 
 	Genaiz.Function.Create.Arches = newKeys("Function.Create.Arches", "SF_CREATE_ARCHES", "Sf.Create.Arches")

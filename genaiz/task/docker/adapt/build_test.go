@@ -126,6 +126,29 @@ func TestBuildArguments_CliArguments_WithNoCache(t *testing.T) {
 	assert.Equal(t, ".", actual[5])
 }
 
+func TestBuildArguments_CliArguments_WithSecrets(t *testing.T) {
+	var testArgs = &BuildArguments{
+		DockerRepository: "repository",
+		DockerVersion:    "version",
+		Secrets: map[string]string{
+			"aSecret":       "value",
+			"anEmptySecret": "",
+		},
+	}
+
+	actual := testArgs.CliArguments()
+	assert.NotEmpty(t, actual)
+	assert.Equal(t, "build", actual[0])
+	assert.Equal(t, "--pull", actual[1])
+	assert.Equal(t, "-t", actual[2])
+	assert.Equal(t, fmt.Sprintf("%s:%s", testArgs.DockerRepository, testArgs.DockerVersion), actual[3])
+	assert.Equal(t, "--secret", actual[4])
+	assert.Equal(t, "aSecret,value", actual[5])
+	assert.Equal(t, "--secret", actual[6])
+	assert.Equal(t, "anEmptySecret", actual[7])
+	assert.Equal(t, ".", actual[8])
+}
+
 func TestBuildArguments_PruneArguments(t *testing.T) {
 	var testArgs = &BuildArguments{}
 

@@ -2,15 +2,18 @@ package sf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/spf13/cast"
 	"github.com/spf13/cobra"
 
 	"genaiz.com/genaiz/cli"
 	"genaiz.com/genaiz/config"
+	"genaiz.com/genaiz/lang"
 	"genaiz.com/genaiz/task"
 	"genaiz.com/genaiz/task/docker"
 	"genaiz.com/genaiz/task/docker/adapt"
@@ -28,27 +31,45 @@ func (be *BuildExecutor) Display() {
 }
 
 func (be *BuildExecutor) Pretend() {
-	var params = be.makeBuildParams()
+	var params *docker.BuildParams
+	var err error
 
-	be.Ledger.DisplayChangeDir()
-	be.buildTaskFactory().Pretend(params, be.Ledger.Logger)
+	if params, err = be.makeBuildParams(); err == nil {
+		be.Ledger.DisplayChangeDir()
+		be.buildTaskFactory().Pretend(params, be.Ledger.Logger)
+		return
+	}
+
+	lang.HandleExit(err)
 }
 
 func (be *BuildExecutor) Proceed() {
-	var params = be.makeBuildParams()
-	var plan = task.NewPlan("Build", be.Ledger.Logger)
+	var params *docker.BuildParams
+	var err error
 
-	plan.PrintReportsOnly = true
-	task.Single(plan, params, be.buildTaskFactory())
+	if params, err = be.makeBuildParams(); err == nil {
+		var plan = task.NewPlan("Build", be.Ledger.Logger)
+
+		plan.PrintReportsOnly = true
+		task.Single(plan, params, be.buildTaskFactory())
+		return
+	}
+
+	lang.HandleExit(err)
 }
 
 // makeBuildParams creates a docker.BuildParams from resolving parameters, configuration files and environment variables
-func (be *BuildExecutor) makeBuildParams() *docker.BuildParams {
+func (be *BuildExecutor) makeBuildParams() (*docker.BuildParams, error) {
 	var result = makeBuildParams(&be.BaseExecutor, be.BuildOptions)
+	var isLegacy = be.Ledger.GetBool(be.optionLegacy)
+
+	if isLegacy && len(result.GetSecrets()) > 0 {
+		return nil, errors.New("legacy builds do not support secret definitions")
+	}
 
 	result.Label = be.Ledger.GetBool(be.optionLabelling)
 	result.Prune = be.Ledger.GetBool(be.optionPruning)
-	return result
+	return result, nil
 }
 
 type BuildOptions struct {
@@ -58,6 +79,7 @@ type BuildOptions struct {
 	optionNoCache   *config.BoolOption
 	optionPlatform  *config.StringOption
 	optionPruning   *config.BoolOption
+	optionSecrets   *config.ListOption
 }
 
 func (bo BuildOptions) allDefiners() []config.Definer {
@@ -68,6 +90,7 @@ func (bo BuildOptions) allDefiners() []config.Definer {
 		bo.optionNoCache,
 		bo.optionPlatform,
 		bo.optionPruning,
+		bo.optionSecrets,
 	}
 }
 
@@ -115,6 +138,9 @@ func NewBuildOptions() *BuildOptions {
 		optionNoCache:   cli.Options.Docker.NoCache().BuildBoolOption(),
 		optionPlatform:  cli.Options.Docker.Platform().BuildStringOption(),
 		optionPruning:   cli.Options.Docker.Prune().BuildBoolOption(),
+		optionSecrets: cli.Options.Docker.Secret().
+			WithValidator(validateSecretDefinition).
+			BuildListOption(),
 	}
 }
 
@@ -122,10 +148,7 @@ func makeBuildParams(base *BaseExecutor, buildOptions *BuildOptions) *docker.Bui
 	var adaptedArgs = newBuildArguments(base)
 	var buildArgs = base.Ledger.GetList(buildOptions.optionBuildArgs)
 	var platform = base.Ledger.GetString(buildOptions.optionPlatform)
-
-	if platform != "" {
-		adaptedArgs.Platform = platform
-	}
+	var secrets = makeSecretParams(base, buildOptions.optionSecrets)
 
 	for _, arg := range buildArgs {
 		if strings.Contains(arg, "$") {
@@ -140,10 +163,36 @@ func makeBuildParams(base *BaseExecutor, buildOptions *BuildOptions) *docker.Bui
 		adaptedArgs.BuildArgs = append(adaptedArgs.BuildArgs, arg)
 	}
 
+	adaptedArgs.Platform = platform
+	adaptedArgs.Secrets = secrets
 	return &docker.BuildParams{
 		Env:            task.Env{Context: base.Context},
 		BuildArguments: *adaptedArgs,
 	}
+}
+
+func makeSecretParams(base *BaseExecutor, optionSecret *config.ListOption) map[string]string {
+	var raw = base.Ledger.GetList(optionSecret)
+	var result = map[string]string{}
+
+	for i := 0; i < len(raw); i++ {
+		if strings.HasPrefix(raw[i], "id") {
+			if i+1 < len(raw) &&
+				(strings.HasPrefix(raw[i+1], "env") ||
+					strings.HasPrefix(raw[i+1], "src")) {
+				result[raw[i]] = raw[i+1]
+				i += 1
+			} else if strings.Contains(raw[i], ",") {
+				var parts = strings.Split(raw[i], ",")
+
+				result[parts[0]] = parts[1]
+			} else {
+				result[raw[i]] = ""
+			}
+		}
+	}
+
+	return result
 }
 
 func newBuildArguments(base *BaseExecutor) *adapt.BuildArguments {
@@ -175,4 +224,24 @@ func newBuildArguments(base *BaseExecutor) *adapt.BuildArguments {
 		DockerRepository: strings.ToLower(dockerRepo),
 		DockerVersion:    strings.ToLower(dockerVersion),
 	}
+}
+
+func validateSecretDefinition(value any) bool {
+	var params = strings.Split(cast.ToString(value), ",")
+	var paramsCount = len(params)
+
+	if paramsCount == 2 {
+		var idParts = strings.Split(params[0], "=")
+		var defParts = strings.Split(params[1], "=")
+
+		if len(idParts) == 2 && len(defParts) == 2 {
+			return idParts[0] == "id" &&
+				(defParts[0] == "env" || defParts[0] == "src")
+		}
+	}
+
+	return strings.Contains(params[0], "=") &&
+		(strings.Contains(params[0], "id") ||
+			strings.Contains(params[0], "src") ||
+			strings.Contains(params[0], "env"))
 }
