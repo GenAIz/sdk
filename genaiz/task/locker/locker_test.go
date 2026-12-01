@@ -277,6 +277,14 @@ func (s stubClient) PublishSolutionUrl() string {
 	panic("unimplemented")
 }
 
+func (s stubClient) ReadWorkspaceFlow(int64) (*broker.WorkspaceFlow, error) {
+	panic("unimplemented")
+}
+
+func (s stubClient) ReadWorkspaceFlowUrl() string {
+	panic("unimplemented")
+}
+
 func (s stubClient) Session() (*broker.Session, error) {
 	panic("unimplemented")
 }

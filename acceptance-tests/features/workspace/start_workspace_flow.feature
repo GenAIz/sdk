@@ -83,3 +83,20 @@ Feature: start workspace flow
       | test_workspace | com.genaiz.test | run-solution   | 1.0.0           | default  | my-name |
     When I run the command "ws flow start <workspaceName> <wfHandle> --name=<runName> --json"
     Then I should have a workspace run for workflow "<wfHandle>" named "<runName>"
+
+  Scenario: list workspace run
+    Given the scenario "start workspace flow" ran with condition "service_completed_successfully"
+    And the following parameters
+      | workspaceName  | runName |
+      | test_workspace | my-name |
+    When I run the command "ws run list <workspaceName> --json"
+    Then I should have a workspace run named "<runName>"
+     And I should wait for the run to end with status "SUCCESS"
+
+  Scenario: start workspace flow without name
+    Given the scenario "create workspace flow" ran with condition "service_completed_successfully"
+    And the following parameters
+      | workspaceName  | oem             | solutionHandle | solutionVersion | wfHandle |
+      | test_workspace | com.genaiz.test | run-solution   | 1.0.0           | default  |
+    When I run the command "ws flow start <workspaceName> <wfHandle>"
+    Then I should have a workspace run for workflow "<wfHandle>" prefixed "<wfHandle>-"

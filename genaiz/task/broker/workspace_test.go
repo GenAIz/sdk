@@ -56,6 +56,9 @@ type stubWorkspaceClient struct {
 	listWorkspaceFlags        int
 	listWorkspaces            []Workspace
 	liseWorkspacesUserId      int
+	readFlowError             error
+	readFlowId                int64
+	readFlowWorkspaceFlow     *WorkspaceFlow
 	updateFlowStatusError     error
 	updateFlowStatusFlow      *WorkspaceFlow
 	updateFlowStatusFlowId    int64
@@ -124,6 +127,11 @@ func (swc *stubWorkspaceClient) ListWorkspaceFlows(wsId int64, mask, flags int) 
 func (swc *stubWorkspaceClient) ListWorkspaceNodes(flowId int64) ([]WorkspaceNode, error) {
 	swc.listNodesFlowId = flowId
 	return swc.listNodes, swc.listNodesError
+}
+
+func (swc *stubWorkspaceClient) ReadWorkspaceFlow(flowId int64) (*WorkspaceFlow, error) {
+	swc.readFlowId = flowId
+	return swc.readFlowWorkspaceFlow, swc.readFlowError
 }
 
 func (swc *stubWorkspaceClient) UpdateNode(node *WorkspaceNode) (*WorkspaceNode, error) {
@@ -944,7 +952,8 @@ func Test_handleWorkspaceFlowPrepareComplete(t *testing.T) {
 	}()
 	clientFactory.Get = func(authFile, addr string) (Client, error) {
 		return &stubWorkspaceClient{
-			updateFlowStatusFlow: expectedFlow,
+			updateFlowStatusFlow:  expectedFlow,
+			readFlowWorkspaceFlow: expectedFlow,
 		}, nil
 	}
 
@@ -989,6 +998,38 @@ func Test_handleWorkspaceFlowPrepareComplete_NotReadyError(t *testing.T) {
 	}
 
 	assert.ErrorIs(t, handleWorkspaceFlowPrepareComplete(testParams, testState), workspace.Errors.WorkspaceFlowNotReady())
+}
+
+func Test_handleWorkspaceFlowPrepareComplete_ReadError(t *testing.T) {
+	var expectedError = errors.New("expected")
+	var expectedFlow = &WorkspaceFlow{
+		Id:    int64(69),
+		Flags: &WorkspaceFlowFlags.Ready,
+	}
+	var testParams = &WorkspaceFlowReadParams{
+		Broker: makeTestBroker(),
+		FlowReadParams: &workspace.FlowReadParams{
+			FlowId: new(int64(73)),
+		},
+	}
+	var testState = &task.State{
+		Logger: testLogger,
+		Output: "output",
+	}
+	var restoredFactory = clientFactory.Get
+
+	defer func() {
+		clientFactory.Get = restoredFactory
+	}()
+	clientFactory.Get = func(authFile, addr string) (Client, error) {
+		return &stubWorkspaceClient{
+			updateFlowStatusFlow: expectedFlow,
+			readFlowError:        expectedError,
+		}, nil
+	}
+
+	assert.ErrorIs(t, handleWorkspaceFlowPrepareComplete(testParams, testState), expectedError)
+	assert.Empty(t, len(testState.Reports))
 }
 
 func Test_handleWorkspaceFlowPrepareComplete_SessionError(t *testing.T) {

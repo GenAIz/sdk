@@ -216,6 +216,10 @@ type Client interface {
 
 	PublishSolutionUrl() string
 
+	ReadWorkspaceFlow(int64) (*WorkspaceFlow, error)
+
+	ReadWorkspaceFlowUrl() string
+
 	Session() (*Session, error)
 
 	SessionUrl() string
@@ -476,6 +480,39 @@ type workspaceSlices struct {
 
 type workspaceFlowSlices struct {
 	WorkspaceFlow WorkspaceFlow `json:"workspaceFlow"`
+	Solution      Solution      `json:"solution"`
+	Workflow      Workflow      `json:"workflow"`
+}
+
+func (wfs workspaceFlowSlices) graph() *WorkspaceFlow {
+	var solution = &Solution{
+		Id:          wfs.Solution.Id,
+		Created:     wfs.Solution.Created,
+		Modified:    wfs.Solution.Modified,
+		Flags:       wfs.Solution.Flags,
+		Seq:         wfs.Solution.Seq,
+		Name:        wfs.Solution.Name,
+		Description: wfs.Solution.Description,
+		Oem:         wfs.Solution.Oem,
+		Handle:      wfs.Solution.Handle,
+		Fqdn:        wfs.Solution.Fqdn,
+		Version:     wfs.Solution.Version,
+		Digest:      wfs.Solution.Digest,
+		Workflows:   []Workflow{wfs.Workflow},
+	}
+
+	return &WorkspaceFlow{
+		Id:          wfs.WorkspaceFlow.Id,
+		Created:     wfs.WorkspaceFlow.Created,
+		Modified:    wfs.WorkspaceFlow.Modified,
+		WorkspaceId: wfs.WorkspaceFlow.WorkspaceId,
+		SolutionId:  wfs.WorkspaceFlow.SolutionId,
+		WorkflowId:  wfs.WorkspaceFlow.WorkflowId,
+		Name:        wfs.WorkspaceFlow.Name,
+		Description: wfs.WorkspaceFlow.Description,
+		Flags:       wfs.WorkspaceFlow.Flags,
+		Solution:    solution,
+	}
 }
 
 type workspaceFlowsSlices struct {
@@ -589,7 +626,7 @@ type workspaceNodesSlices struct {
 	SmartFunctions     []Function      `json:"smartFunctions"`
 }
 
-func (wns workspaceNodesSlices) graph() []WorkspaceNode {
+func (wns workspaceNodesSlices) nodes() []WorkspaceNode {
 	var sfById = mapz.MappedInt64(wns.SmartFunctions, func(function Function) int64 {
 		return function.Id
 	})
@@ -602,6 +639,13 @@ func (wns workspaceNodesSlices) graph() []WorkspaceNode {
 	}
 
 	return result
+}
+
+type workspaceRunSlices struct {
+	Run           WorkspaceRun  `json:"run"`
+	WorkspaceFlow WorkspaceFlow `json:"workspaceFlow"`
+	Solution      Solution      `json:"solution"`
+	Workflow      Workflow      `json:"workflow"`
 }
 
 type workspaceRunsSlices struct {
@@ -864,7 +908,7 @@ func (c *client) CreateWorkspaceRun(flowId int64, name string, start bool) (*Wor
 			defer c.closeSilently(rb)
 			resp, err = rb.Json().
 				Cookie(c.makeCookie()).
-				Resulting(&clientPayload[WorkspaceRun]{}).
+				Resulting(&clientPayload[workspaceRunSlices]{}).
 				FormData(map[string]string{
 					"workspaceFlowId": cast.ToString(flowId),
 					"start":           cast.ToString(start),
@@ -873,9 +917,9 @@ func (c *client) CreateWorkspaceRun(flowId int64, name string, start bool) (*Wor
 
 			if err == nil {
 				if result, err = resultOrError(resp, func(body any) *WorkspaceRun {
-					var payload = resp.Result().(*clientPayload[WorkspaceRun])
+					var payload = resp.Result().(*clientPayload[workspaceRunSlices])
 
-					return &payload.Data
+					return &payload.Data.Run
 				}); err == nil {
 					return result, nil
 				}
@@ -1461,7 +1505,7 @@ func (c *client) ListWorkspaceNodes(flowId int64) ([]WorkspaceNode, error) {
 			if err == nil {
 				if result, err = resultOrError(resp, func(body any) *[]WorkspaceNode {
 					var payload = resp.Result().(*clientPayload[*workspaceNodesSlices])
-					var flows = payload.Data.graph()
+					var flows = payload.Data.nodes()
 
 					return &flows
 				}); err == nil {
@@ -1932,6 +1976,46 @@ func (c *client) PublishSolution(solution *Solution) (*Solution, error) {
 
 func (c *client) PublishSolutionUrl() string {
 	return c.makeHostUrl(c.HostAddr, c.ApiVersion, pathOemSolution, "publish")
+}
+
+func (c *client) ReadWorkspaceFlow(flowId int64) (*WorkspaceFlow, error) {
+	if c.AuthToken != "" {
+		var url string
+		var err error
+
+		if url, err = c.makeUrl(pathWorkspaceFlow, "read"); err == nil {
+			var rb = c.requestBridge()
+			var resp responseBridge
+			var result *WorkspaceFlow
+
+			defer c.closeSilently(rb)
+			resp, err = rb.Json().
+				Cookie(c.makeCookie()).
+				Resulting(&clientPayload[workspaceFlowSlices]{}).
+				QueryParams(map[string]string{
+					"id": cast.ToString(flowId),
+				}).
+				Get(url)
+
+			if err == nil {
+				if result, err = resultOrError(resp, func(body any) *WorkspaceFlow {
+					var payload = resp.Result().(*clientPayload[workspaceFlowSlices])
+
+					return payload.Data.graph()
+				}); err == nil {
+					return result, nil
+				}
+			}
+		}
+
+		return nil, err
+	}
+
+	return nil, errorNoAuth
+}
+
+func (c *client) ReadWorkspaceFlowUrl() string {
+	return c.makeHostUrl(c.HostAddr, c.ApiVersion, pathWorkspaceFlow, "read")
 }
 
 func (c *client) Session() (*Session, error) {

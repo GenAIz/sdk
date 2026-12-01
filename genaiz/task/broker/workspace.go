@@ -583,6 +583,12 @@ func handleWorkspaceFlowPrepareComplete(params *WorkspaceFlowReadParams, state *
 				state.Logger.Debugf("Updated status of flow [%s]", stringz.FirstNonEmpty(updated.Name, state.Output))
 
 				if updated.IsReady() {
+					if updated.Solution == nil {
+						if updated, err = brokerClient.ReadWorkspaceFlow(flowId); err != nil {
+							return err
+						}
+					}
+
 					state.Reportf("Flow status is ready")
 					state.Internal = *updated
 					state.Output = ""
