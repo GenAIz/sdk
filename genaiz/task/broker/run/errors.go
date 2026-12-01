@@ -56,7 +56,7 @@ func (e *runErrors) RunListUnlimited() error {
 
 func (e *runErrors) RunSolutionUnknown() error {
 	return e.SetOrReturn(&e.runSolutionUnknown,
-		task.MakeErrorProvider("run solution is unknown"))
+		task.MakeErrorProvider("run solution is unknown and needed without a run name specified"))
 }
 
 func (e *runErrors) RunUnprepared() error {
@@ -66,7 +66,7 @@ func (e *runErrors) RunUnprepared() error {
 
 func (e *runErrors) RunWorkflowUnknown() error {
 	return e.SetOrReturn(&e.runWorkflowUnknown,
-		task.MakeErrorProvider("run solution workflow is unknown"))
+		task.MakeErrorProvider("run solution workflow is unknown and needed without a run name specified"))
 }
 
 func (e *runErrors) RunWorkspaceUnknown() error {

@@ -673,8 +673,10 @@ func TestClient_CreateWorkspaceRun(t *testing.T) {
 	var testBridge = &stubBridge{
 		response: stubResponse{
 			success: true,
-			result: &clientPayload[WorkspaceRun]{
-				Data: expectedWorkspaceRun,
+			result: &clientPayload[workspaceRunSlices]{
+				Data: workspaceRunSlices{
+					Run: expectedWorkspaceRun,
+				},
 			},
 		},
 	}
@@ -2768,6 +2770,75 @@ func TestClient_PublishSolutionUrl(t *testing.T) {
 	var testClient = &client{HostAddr: expectedHost}
 
 	assert.Contains(t, testClient.PublishSolutionUrl(), fmt.Sprintf("%s/%s", expectedPrefix, expectedHost))
+}
+
+func TestClient_ReadWorkspaceFlow(t *testing.T) {
+	var expectedToken = "token"
+	var expectedFlow = &WorkspaceFlow{
+		Id: int64(73),
+	}
+	var expectedSolution = &Solution{
+		Id: new(int64(42)),
+	}
+	var expectedWorkflow = &Workflow{
+		Id: new(int64(69)),
+	}
+	var testBridge = &stubBridge{
+		response: stubResponse{
+			success: true,
+			result: &clientPayload[workspaceFlowSlices]{
+				Data: workspaceFlowSlices{
+					WorkspaceFlow: *expectedFlow,
+					Solution:      *expectedSolution,
+					Workflow:      *expectedWorkflow,
+				},
+			},
+		},
+	}
+	var testClient = newTestClient(testBridge, expectedToken)
+
+	actual, err := testClient.ReadWorkspaceFlow(expectedFlow.Id)
+	assert.NoError(t, err)
+	expectedSolution.Workflows = []Workflow{*expectedWorkflow}
+	expectedFlow.Solution = expectedSolution
+	assert.Equal(t, expectedFlow, actual)
+}
+
+func TestClient_ReadWorkspaceFlow_InvalidUrl(t *testing.T) {
+	var testClient = &client{AuthToken: "token"}
+	var _, err = testClient.ReadWorkspaceFlow(73)
+
+	assert.ErrorIs(t, err, errorInvalidHost)
+}
+
+func TestClient_ReadWorkspaceFlow_NoAuth(t *testing.T) {
+	var testClient = &client{}
+	var _, err = testClient.ReadWorkspaceFlow(73)
+
+	assert.ErrorIs(t, err, errorNoAuth)
+}
+
+func TestClient_ReadWorkspaceFlow_RequestError(t *testing.T) {
+	var expectedToken = "token"
+	var testBridge = &stubBridge{
+		response: stubResponse{
+			success:    false,
+			statusCode: 400,
+		},
+	}
+	var testClient = newTestClient(testBridge, expectedToken)
+
+	actual, err := testClient.ReadWorkspaceFlow(73)
+	assert.Empty(t, actual)
+	assert.ErrorIs(t, err, errorBadRequest)
+}
+
+func TestClient_ReadWorkspaceFlowUrl(t *testing.T) {
+	var expectedHost = "host"
+	var expectedPrefix = env.DefaultProtocolPrefix(expectedHost)
+	var testClient = &client{HostAddr: expectedHost}
+
+	assert.Contains(t, testClient.ReadWorkspaceFlowUrl(), fmt.Sprintf("%s/%s", expectedPrefix, expectedHost))
 }
 
 func TestClient_Session(t *testing.T) {

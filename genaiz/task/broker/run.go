@@ -394,7 +394,9 @@ func handleRunStartContext(params *RunStartParams, state *task.State) error {
 		if flow, ok := state.Internal.(WorkspaceFlow); !ok {
 			return run.Errors.RunUnprepared()
 		} else {
-			if params.Name == "" {
+			if params.Name != "" {
+				state.Output = params.Name
+			} else {
 				if flow.Solution == nil {
 					return run.Errors.RunSolutionUnknown()
 				}
@@ -403,15 +405,12 @@ func handleRunStartContext(params *RunStartParams, state *task.State) error {
 					return workflow.Id != nil && *workflow.Id == flow.WorkflowId
 				}); i >= 0 {
 					state.Output = fmt.Sprintf("%s-%d", flow.Solution.Workflows[i].Handle, time.Now().UnixMilli())
-					return nil
 				}
 
 				if state.Output == "" {
 					return run.Errors.RunWorkflowUnknown()
 				}
 			}
-
-			state.Output = params.Name
 		}
 
 		if params.GetRunId() == nil {
@@ -438,7 +437,7 @@ func handleRunStartIncomplete(params *RunStartParams, state *task.State) error {
 			state.Logger.Debugf("Creating a new run for flow [%d], named [%s]", flowId, state.Output)
 
 			if result, err = brokerClient.CreateWorkspaceRun(flowId, state.Output, true); err == nil {
-				state.Reportf("Created run id [%d] for flow [%d]", result.Id, flowId)
+				state.Reportf("Created run id [%d] for flow [%d]", *result.Id, flowId)
 				state.Output = ""
 				return nil
 			}

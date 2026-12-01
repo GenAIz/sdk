@@ -6,12 +6,7 @@ ENV SF_TEST_ARG=$TEST_ARG
 {{- $bin_path := or .SF_BIN_PATH "/opt/genaiz/bash-example/bin"}}
 
 RUN apk add --no-cache bash
-RUN mkdir -p /mnt/in  \
-    && mkdir -p /mnt/out \
-    && mkdir -p /mnt/log \
-    && mkdir -p /mnt/var
-RUN chmod 555 /mnt/in
-RUN chmod 777 /mnt/out /mnt/log /mnt/var
+
 ADD app.sh {{$bin_path}}/
 RUN chmod 755 {{$bin_path}}/app.sh
 

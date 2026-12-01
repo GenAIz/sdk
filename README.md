@@ -1,6 +1,6 @@
 # GenAIz CLI
 
-<sub>Genaiz Version 1.1.3</sub>
+<sub>Genaiz Version 1.1.4</sub>
 
 The GenAIz CLI is a tool for creating, building and publishing Smart Functions to the GenAIz Orchestration platform. It
 also provides toolkits to manage Orchestrated Workspaces and execute their Workflows.
@@ -366,6 +366,33 @@ configuration you will have to configure it manually. Under **Intellij**, this i
             * `Go tool arguments`
 
 ### Docker
+
+#### Conflicting Orchestration paths in Docker images
+
+Smart Functions do not need to create Orchestration mount points in advance in their Dockerfile. The Orchestration runtime assumes that the following paths will be accessible to the user invoking the Smart Function (usually User Id 1000)
+
+* /mnt/in
+* /mnt/out
+* /mnt/log
+* /mnt/var
+
+If any of these paths are locked down. For instance by creating them in the Dockerfile as User id 0:
+
+```dockerfile
+RUN mkdir -p /mnt/in  \
+    && mkdir -p /mnt/out \
+    && mkdir -p /mnt/log \
+    && mkdir -p /mnt/var
+```
+
+A `genaiz workspace flow start` command may produce a `FAILURE` run with the following error:
+
+```
+"Unable to create container",
+"Status 500: {
+    \"message\":\"failed to copy file info for /var/lib/docker/tmp/safe-mount2708647778: failed to chown /var/lib/docker/tmp/safe-mount2708647778: lchown /var/lib/docker/tmp/safe-mount2708647778: operation not permitted\"
+}"
+```
 
 #### Connection to /var/run/docker.sock failing
 
